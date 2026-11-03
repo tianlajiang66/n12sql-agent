@@ -4,7 +4,8 @@ import requests
 import json
 import re
 import sqlite3
-
+import logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 app = FastAPI()
 
 # ⚠️ 换成你自己的 Key 和 URL
@@ -40,9 +41,17 @@ def generate_sql(user_query, table_schema):
         return clean_sql
     except Exception as e:
         return f"生成失败：{e}"
+# 限制最多只保留最近的 6 条记录（3轮对话）
+if len(history_messages) > 6:
+    history_messages.pop(0) # 删掉最早的一条
 
 def execute_sql(sql):
     if not sql.upper().startswith("SELECT"): return "拦截：非查询操作"
+    # 拦截危险关键词
+    dangerous_keywords = ["DROP", "DELETE", "UPDATE", "INSERT", "ALTER", "1=1"]
+    if any(keyword in sql.upper() for keyword in dangerous_keywords):
+    return "【安全拦截】检测到危险操作！", False
+
     try:
         conn = sqlite3.connect('test.db')
         cursor = conn.cursor()
@@ -54,13 +63,17 @@ def execute_sql(sql):
 # 核心接口
 @app.post("/chat")
 def chat_with_db(req: QueryRequest):
+    # 记录收到的请求
+    logging.info(f"收到用户查询请求: {req.query}")
+    
     schema = "表名: users, 字段: id, name, age, city"
-    # 1. 生成 SQL
     sql = generate_sql(req.query, schema)
-    # 2. 执行 SQL
+    
+    # 记录生成的 SQL
+    logging.info(f"大模型生成的SQL: {sql}")
+    
     result = execute_sql(sql)
     
-    # 3. 返回给前端的数据
     return {
         "code": 200,
         "user_query": req.query,
