@@ -1,0 +1,10 @@
+target/
+out/
+.git/
+.gitignore
+.idea/
+.vscode/
+*.iml
+.env
+Dockerfile
+.dockerignore

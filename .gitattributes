@@ -1,2 +1,12 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# 容器相关文件必须强制 LF：Windows 上 core.autocrlf=true 会把它转成 CRLF，
+# CRLF 进了镜像后 sh 会报 "bad interpreter: /bin/sh^M"
+*.sh                text eol=lf
+Dockerfile          text eol=lf
+*.dockerignore      text eol=lf
+docker-compose.yml  text eol=lf
+*.yml               text eol=lf
+*.yaml              text eol=lf
+.env.example        text eol=lf

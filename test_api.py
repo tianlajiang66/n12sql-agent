@@ -131,6 +131,24 @@ def init_db():
             city TEXT
         )
     ''')
+        # 创建 orders 表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS orders (
+            id INTEGER PRIMARY KEY,
+            user_id INTEGER,
+            product_name TEXT,
+            amount REAL
+        )
+    ''')
+    
+    # 插入测试数据（张三 id=1，王五 id=3）
+    cursor.execute("DELETE FROM orders")
+    orders_data = [
+        (1, 1, 'iPhone 15', 7999.0),
+        (2, 1, 'MacBook Pro', 14999.0),
+        (3, 3, 'AirPods', 1999.0)
+    ]
+    cursor.executemany('INSERT INTO orders VALUES (?, ?, ?, ?)', orders_data)
     
     # 3. 插入几条真实的测试数据
     cursor.execute("DELETE FROM users") # 清空旧数据
@@ -163,11 +181,12 @@ def execute_sql(sql):
         return f"SQL 执行报错：{e}"
 # ================= 测试区域 =================
 
-# 模拟一个数据库表结构（以后你可以从 MySQL 动态获取）
-schema = """
-表名: users
-字段: id (INT), name (VARCHAR), age (INT), city (VARCHAR)
-"""
+# 数据库表结构（以后你可以从 MySQL 动态获取）
+    schema = """
+    表名: users, 字段: id, name, age, city
+    表名: orders, 字段: id, user_id, product_name, amount
+    注意：users.id 和 orders.user_id 是关联字段。
+    """
 
 # 初始化数据库
 init_db()

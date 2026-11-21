@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI 智能数据助手</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; padding: 50px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        h2 { color: #333; text-align: center; }
+        .input-group { display: flex; gap: 10px; margin-bottom: 20px; }
+        input[type="text"] { flex: 1; padding: 15px; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; outline: none; }
+        input[type="text"]:focus { border-color: #007bff; }
+        button { padding: 15px 30px; background-color: #007bff; color: white; border: none; border-radius: 5px; font-size: 16px; cursor: pointer; transition: 0.3s; }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #9ec5e8; cursor: not-allowed; }
+        .result-box { background: #e9ecef; padding: 20px; border-radius: 5px; display: none; }
+        .label { font-size: 13px; color: #6c757d; margin-bottom: 6px; letter-spacing: .5px; }
+        .sql-text { color: #d9534f; font-weight: bold; font-family: monospace; margin-bottom: 15px; white-space: pre-wrap; word-break: break-all; }
+        .sql-text.ok { color: #28a745; }
+        .sql-text.blocked { color: #b02a37; }
+        /* 流式输出时的光标，纯 CSS 做闪烁，不额外插 DOM 节点 */
+        .sql-text.streaming::after { content: '▍'; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+        .data-text { white-space: pre-wrap; font-family: monospace; color: #333; }
+        .tag { display: inline-block; margin-left: 8px; padding: 1px 6px; font-size: 11px; border-radius: 3px; background: #ffc107; color: #664d03; }
+        .loading { color: #888; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🤖 AI 智能数据助手</h2>
+
+    <div class="input-group">
+        <input type="text" id="queryInput" placeholder="请输入你想查询的数据，例如：帮我查一下北京的用户">
+        <button id="askBtn">查询</button>
+    </div>
+
+    <div id="resultBox" class="result-box">
+        <div class="label">生成的 SQL<span id="cacheTag" class="tag" style="display:none">命中缓存</span></div>
+        <div id="sqlDisplay" class="sql-text"></div>
+        <div class="label">查询结果</div>
+        <div id="dataDisplay" class="data-text"></div>
+    </div>
+</div>
+
+<script>
+    const resultBox = document.getElementById('resultBox');
+    const sqlDisplay = document.getElementById('sqlDisplay');
+    const dataDisplay = document.getElementById('dataDisplay');
+    const queryInput = document.getElementById('queryInput');
+    const askBtn = document.getElementById('askBtn');
+    const cacheTag = document.getElementById('cacheTag');
+
+    let currentController = null;   // 用于取消上一次未完成的请求
+    let gotFinal = false;           // 是否已收到 final 帧（判断这次流是否完整结束）
+
+    // ==================== 打字机：把网络到达的“块”摊平成“逐字” ====================
+    const typer = {
+        buf: '',
+        pos: 0,
+        timer: null,
+
+        reset() {
+            clearInterval(this.timer);
+            this.timer = null;
+            this.buf = '';
+            this.pos = 0;
+            sqlDisplay.textContent = '';
+            sqlDisplay.classList.add('streaming');
+            sqlDisplay.classList.remove('ok', 'blocked');
+        },
+
+        push(text) {
+            this.buf += text;
+            this.start();
+        },
+
+        start() {
+            if (this.timer) return;
+            this.timer = setInterval(() => {
+                if (this.pos >= this.buf.length) {
+                    clearInterval(this.timer);
+                    this.timer = null;
+                    return;
+                }
+                // 积压越多一次吐越多，长 SQL 才追得上网络速度
+                const remaining = this.buf.length - this.pos;
+                this.pos = Math.min(this.buf.length, this.pos + Math.max(1, Math.ceil(remaining / 40)));
+                sqlDisplay.textContent = this.buf.slice(0, this.pos);
+            }, 16);
+        },
+
+        /** 用最终结果覆盖（清掉模型吐出来的 ``` 栅栏等噪声） */
+        setFinal(text) {
+            clearInterval(this.timer);
+            this.timer = null;
+            this.buf = text || '';
+            this.pos = this.buf.length;
+            sqlDisplay.textContent = this.buf;
+            sqlDisplay.classList.remove('streaming');
+        },
+
+        stop() {
+            clearInterval(this.timer);
+            this.timer = null;
+            sqlDisplay.classList.remove('streaming');
+        }
+    };
+
+    // ==================== SSE 帧解析 ====================
+    function handleFrame(rawFrame) {
+        let payload = '';
+        for (const line of rawFrame.split('\n')) {
+            const clean = line.replace(/\r$/, '');
+            if (clean.startsWith('data:')) {
+                payload += clean.slice(5).trimStart();
+            }
+        }
+        if (!payload) return;                      // 空行 / 心跳注释
+
+        let evt;
+        try {
+            evt = JSON.parse(payload);
+        } catch (e) {
+            return;                                // 不完整或非 JSON，忽略
+        }
+
+        if (evt.type === 'delta') {
+            typer.push(evt.content || '');
+        } else if (evt.type === 'final') {
+            gotFinal = true;
+            renderFinal(evt);
+        }
+    }
+
+    /** 流式结束后才拿到“权威答案”：安全拦截、纠错后的 SQL 都在这里 */
+    function renderFinal(evt) {
+        // status: ok / blocked（AST 校验拦下）/ failed（执行没跑通）/ error（服务异常）
+        if (evt.status !== 'ok') {
+            typer.stop();
+            sqlDisplay.textContent = evt.message || evt.data || '请求失败';
+            sqlDisplay.classList.remove('ok');
+            sqlDisplay.classList.add('blocked');
+            dataDisplay.textContent = '（未执行任何 SQL）'
+                + (evt.error_code ? '  错误码：' + evt.error_code : '');
+            return;
+        }
+
+        typer.setFinal(evt.sql || '');
+        sqlDisplay.classList.add('ok');
+        cacheTag.style.display = evt.cached ? 'inline-block' : 'none';
+
+        let text = evt.data == null ? '' : String(evt.data);
+        if (text === '[]' && evt.message) {
+            text = evt.message;          // 空结果时用后端的人话提示，比 "[]" 友好
+        }
+        if (evt.corrected) {
+            text = '（检测到执行报错，已自动纠正 SQL 后重试）\n' + text;
+        }
+        dataDisplay.textContent = text;
+    }
+
+    // ==================== 主流程：fetch + ReadableStream ====================
+    async function askAI() {
+        const query = queryInput.value.trim();
+        if (!query) {
+            queryInput.focus();
+            return;
+        }
+
+        // 上一次还在流就掐掉，避免两股流往同一个 DOM 里写字
+        if (currentController) currentController.abort();
+        currentController = new AbortController();
+
+        resultBox.style.display = 'block';
+        cacheTag.style.display = 'none';
+        dataDisplay.textContent = '';
+        typer.reset();
+        askBtn.disabled = true;
+        askBtn.textContent = '查询中';
+
+        const url = '/api/ask/stream?query=' + encodeURIComponent(query);
+        gotFinal = false;
+
+        try {
+            const response = await fetch(url, {
+                method: 'GET',
+                headers: { 'Accept': 'text/event-stream' },
+                signal: currentController.signal
+            });
+
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            if (!response.body) throw new Error('当前浏览器不支持流式响应');
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let buffer = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                // stream:true 很关键：一个中文字符可能被切在两个 chunk 里
+                buffer += decoder.decode(value, { stream: true });
+
+                let sep;
+                while ((sep = buffer.indexOf('\n\n')) >= 0) {
+                    const frame = buffer.slice(0, sep);
+                    buffer = buffer.slice(sep + 2);
+                    handleFrame(frame);
+                }
+            }
+            if (!gotFinal) throw new Error('连接意外中断（没有收到结束帧）');
+
+        } catch (error) {
+            if (error.name === 'AbortError') return;   // 用户主动取消，不报错
+            typer.stop();
+            sqlDisplay.classList.add('blocked');
+            sqlDisplay.textContent = '请求失败：' + error.message;
+        } finally {
+            askBtn.disabled = false;
+            askBtn.textContent = '查询';
+            currentController = null;
+        }
+    }
+
+    askBtn.addEventListener('click', askAI);
+    queryInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') askAI();
+    });
+</script>
+
+</body>
+</html>

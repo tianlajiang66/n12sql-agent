@@ -1,0 +1,37 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ===== 密钥与本地数据 =====
+# 真实 Key 只放在 .env（从 .env.example 复制），永不入库
+.env
+.env.local
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# ===== Java / Maven =====
+target/
+!**/src/main/**/target/
+*.class
+*.jar
+!**/java-web/.mvn/wrapper/maven-wrapper.jar
+java-web/out/
+
+# ===== IDE / 系统 =====
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.DS_Store
+Thumbs.db
+
+# ===== 本地工具数据（不要提交）=====
+.workbuddy/

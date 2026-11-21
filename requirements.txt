@@ -1,0 +1,10 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+requests==2.32.3
+pydantic==2.10.4
+# AST 级 SQL 校验，替代正则/关键字黑名单
+sqlglot==30.33.0
+# JSON 结构化日志：一条日志一行 JSON，直接对接 docker logs / ELK / Loki
+python-json-logger==3.2.1
+# 容器镜像里没有系统时区库，装上它 zoneinfo 才能解析 TZ=Asia/Shanghai
+tzdata==2024.2

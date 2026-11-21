@@ -1,0 +1,129 @@
+name: n12sql-agent
+
+services:
+  # ---------------- Redis 语义缓存（容器内 6379）----------------
+  redis:
+    image: redis:7-alpine
+    container_name: n12sql-redis
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redis-data:/data
+    expose:
+      - "6379"
+    # 需要本机 redis-cli 调试时取消注释
+    # ports:
+    #   - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - nl2sql-net
+
+  # ---------------- Python AI 服务（FastAPI，容器内 8000）----------------
+  python-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: n12sql-agent-python:latest
+    container_name: n12sql-python
+    environment:
+      TZ: Asia/Shanghai
+      # 从 .env / 宿主机环境变量注入，绝不写进镜像
+      ZHIPU_API_KEY: ${ZHIPU_API_KEY:?请先在 .env 或 shell 中设置 ZHIPU_API_KEY}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://open.bigmodel.cn/api/paas/v4/chat/completions}
+      MODEL_NAME: ${MODEL_NAME:-glm-4-flash}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-30}
+      DB_PATH: /app/data/test.db
+      # 单次查询最多返回行数，超出截断（防 SELECT * 打爆内存）
+      MAX_ROWS: ${MAX_ROWS:-200}
+      # 日志：service 字段用于区分是哪个服务打的，level 可在宿主机用 LOG_LEVEL=DEBUG 临时调高
+      SERVICE_NAME: python-ai
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      # SQLite 数据落盘，重建容器不丢数据
+      - sqlite-data:/app/data
+    # 默认不映射到宿主机：Java 通过服务名 python-ai:8000 访问它即可，更安全。
+    # 需要 curl 调试时把这行注释打开：
+    # ports:
+    #   - "127.0.0.1:8000:8000"
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    # 日志落盘上限：JSON 日志按行写入，不限制会把宿主机磁盘写满
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    networks:
+      - nl2sql-net
+
+  # ---------------- Java 业务层（Spring Boot，容器内 8080）----------------
+  java-web:
+    build:
+      # Java 源码就在本仓库内：clone 下来即可构建，不依赖仓库外的目录
+      context: ./java-web
+      dockerfile: Dockerfile
+    image: n12sql-agent-java:latest
+    container_name: n12sql-java
+    environment:
+      TZ: Asia/Shanghai
+      # 关键：容器间通信用「服务名 + 容器内端口」，不是 localhost，也不是宿主机映射端口
+      PYTHON_BASE_URL: http://python-ai:8000
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      JAVA_OPTS: "-XX:MaxRAMPercentage=75.0 -Dfile.encoding=UTF-8"
+      # 日志：service 字段区分服务，LOG_LEVEL 可在宿主机临时覆盖
+      SERVICE_NAME: java-web
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      # 宿主机 8080 -> 容器 8080，浏览器访问 http://localhost:8080/index.html
+      # 宿主机端口被占用时改左边：JAVA_PORT=9090 docker compose up -d
+      - "${JAVA_PORT:-8080}:8080"
+    depends_on:
+      python-ai:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/index.html || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    networks:
+      - nl2sql-net
+
+volumes:
+  sqlite-data:
+    name: n12sql-sqlite-data
+  redis-data:
+    name: n12sql-redis-data
+
+networks:
+  nl2sql-net:
+    name: n12sql-net
+    driver: bridge

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Java 端日志输出：单行 JSON 到 stdout，字段与 Python 端（python-json-logger）对齐，
+  一条链路的日志在 docker logs 里可以直接 grep traceId 串起来。
+
+  统一的字段名：timestamp / level / service / logger / traceId / message / step / status / duration_ms
+-->
+<configuration>
+    <!-- 服务名，多服务混在一个日志面板时用来区分 -->
+    <property name="SERVICE_NAME" value="${SERVICE_NAME:-java-web}"/>
+    <!-- 日志级别，可用环境变量覆盖：LOG_LEVEL=DEBUG docker compose up -d -->
+    <property name="LOG_LEVEL" value="${LOG_LEVEL:-INFO}"/>
+
+    <appender name="JSON_STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <!-- 时间用东八区，和容器 TZ=Asia/Shanghai 一致；
+                 格式强制到毫秒 + 带冒号偏移（+08:00），和 Python 端 isoformat 的输出逐字符一致 -->
+            <timeZone>Asia/Shanghai</timeZone>
+            <timestampPattern>yyyy-MM-dd'T'HH:mm:ss.SSSXXX</timestampPattern>
+
+            <!-- 只输出 traceId 这一个 MDC 字段，Future 里若有别的 MDC 内容也不会污染 JSON -->
+            <includeMdcKeyName>traceId</includeMdcKeyName>
+
+            <!-- 静态字段：service 用于区分 Java / Python -->
+            <customFields>{"service":"${SERVICE_NAME}"}</customFields>
+
+            <!-- 重命名成通用字段名，去掉 @version / level_value 这类冗余字段 -->
+            <fieldNames>
+                <timestamp>timestamp</timestamp>
+                <version>[ignore]</version>
+                <levelValue>[ignore]</levelValue>
+                <thread>thread</thread>
+                <logger>logger</logger>
+                <stackTrace>stack_trace</stackTrace>
+            </fieldNames>
+
+            <!-- 异常栈折叠一下，避免一行日志几千字符 -->
+            <throwableConverter class="net.logstash.logback.stacktrace.ShortenedThrowableConverter">
+                <maxDepthPerThrowable>30</maxDepthPerThrowable>
+                <maxLength>4096</maxLength>
+                <rootCauseFirst>true</rootCauseFirst>
+            </throwableConverter>
+        </encoder>
+    </appender>
+
+    <!-- 第三方组件的 DEBUG 日志太多，单独压到 WARN -->
+    <logger name="io.netty" level="WARN"/>
+    <logger name="reactor.netty" level="WARN"/>
+    <logger name="org.springframework.data.redis" level="WARN"/>
+
+    <root level="${LOG_LEVEL}">
+        <appender-ref ref="JSON_STDOUT"/>
+    </root>
+</configuration>
