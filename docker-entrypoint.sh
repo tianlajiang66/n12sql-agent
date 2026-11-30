@@ -9,9 +9,12 @@ mkdir -p "$(dirname "$DB_PATH")"
 
 if [ ! -f "$DB_PATH" ]; then
     echo "[entrypoint] 未发现数据库，开始初始化：$DB_PATH"
-    python init_db.py
 else
-    echo "[entrypoint] 已存在数据库，跳过初始化：$DB_PATH"
+    echo "[entrypoint] 数据库已存在，执行结构校验（建表/索引/WAL，幂等，不动数据）"
 fi
+
+# init_db.py 是幂等的：已有数据时只补索引和 WAL，不会清空。
+# 这样老数据卷升级后也能自动拿到索引，不需要手动迁移。
+python init_db.py
 
 exec "$@"

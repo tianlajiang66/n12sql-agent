@@ -23,6 +23,18 @@
         .sql-text.streaming::after { content: '▍'; margin-left: 2px; animation: blink 1s steps(1) infinite; }
         @keyframes blink { 50% { opacity: 0; } }
         .data-text { white-space: pre-wrap; font-family: monospace; color: #333; }
+        /* 结果表格：表头吸顶 + 横向滚动，几百行也不会把页面撑爆 */
+        .data-wrap { max-height: 360px; overflow: auto; border: 1px solid #dee2e6; border-radius: 6px; background: #fff; }
+        .data-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+        .data-table th { position: sticky; top: 0; z-index: 1; background: #f1f3f5; color: #495057; font-weight: 600; text-align: left; padding: 9px 14px; border-bottom: 2px solid #dee2e6; white-space: nowrap; }
+        .data-table td { padding: 8px 14px; border-bottom: 1px solid #f1f3f5; white-space: nowrap; color: #212529; }
+        .data-table tbody tr:nth-child(even) { background: #fafbfc; }
+        .data-table tbody tr:hover { background: #eef6ff; }
+        .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .data-table .null { color: #adb5bd; font-style: italic; }
+        .data-meta { margin-top: 8px; font-size: 12px; color: #868e96; }
+        .data-empty { padding: 16px; color: #868e96; font-size: 14px; }
+        .data-note { margin-bottom: 10px; padding: 8px 12px; background: #fff8e1; border-left: 3px solid #ffc107; color: #664d03; font-size: 13px; border-radius: 3px; }
         .tag { display: inline-block; margin-left: 8px; padding: 1px 6px; font-size: 11px; border-radius: 3px; background: #ffc107; color: #664d03; }
         .loading { color: #888; font-style: italic; }
     </style>
@@ -40,8 +52,8 @@
     <div id="resultBox" class="result-box">
         <div class="label">生成的 SQL<span id="cacheTag" class="tag" style="display:none">命中缓存</span></div>
         <div id="sqlDisplay" class="sql-text"></div>
-        <div class="label">查询结果</div>
-        <div id="dataDisplay" class="data-text"></div>
+        <div class="label">查询结果<span id="rowTag" class="tag" style="display:none"></span></div>
+        <div id="dataDisplay"></div>
     </div>
 </div>
 
@@ -52,6 +64,22 @@
     const queryInput = document.getElementById('queryInput');
     const askBtn = document.getElementById('askBtn');
     const cacheTag = document.getElementById('cacheTag');
+    const rowTag = document.getElementById('rowTag');
+
+    // ==================== 会话 ID ====================
+    // 每个标签页一个，存 sessionStorage：刷新页面还在，关掉标签页就清空。
+    // 后端靠它隔离多轮上下文，换了 ID 就等于开一段新对话。
+    const SESSION_KEY = 'nl2sql-session-id';
+    function getSessionId() {
+        let sid = sessionStorage.getItem(SESSION_KEY);
+        if (!sid) {
+            sid = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : 's-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+            sessionStorage.setItem(SESSION_KEY, sid);
+        }
+        return sid;
+    }
 
     let currentController = null;   // 用于取消上一次未完成的请求
     let gotFinal = false;           // 是否已收到 final 帧（判断这次流是否完整结束）
@@ -143,8 +171,7 @@
             sqlDisplay.textContent = evt.message || evt.data || '请求失败';
             sqlDisplay.classList.remove('ok');
             sqlDisplay.classList.add('blocked');
-            dataDisplay.textContent = '（未执行任何 SQL）'
-                + (evt.error_code ? '  错误码：' + evt.error_code : '');
+            renderEmpty('（未执行任何 SQL）' + (evt.error_code ? '  错误码：' + evt.error_code : ''));
             return;
         }
 
@@ -152,14 +179,111 @@
         sqlDisplay.classList.add('ok');
         cacheTag.style.display = evt.cached ? 'inline-block' : 'none';
 
-        let text = evt.data == null ? '' : String(evt.data);
-        if (text === '[]' && evt.message) {
-            text = evt.message;          // 空结果时用后端的人话提示，比 "[]" 友好
-        }
+        renderData(evt);
+    }
+
+    // ==================== 结果表格渲染 ====================
+    // 主键/外键列不加千分位（id 显示成 10,001 很怪），其余数值列都加
+    const ID_COLUMN = /(^id$|_id$|Id$)/;
+
+    function formatCell(value, columnName, isNumeric) {
+        if (!isNumeric) return String(value);
+        if (ID_COLUMN.test(columnName || '')) return String(value);
+        return value.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+    }
+
+    function renderEmpty(text) {
+        dataDisplay.innerHTML = '';
+        rowTag.style.display = 'none';
+        const box = document.createElement('div');
+        box.className = 'data-empty';
+        box.textContent = text;
+        dataDisplay.appendChild(box);
+    }
+
+    function renderData(evt) {
+        dataDisplay.innerHTML = '';
+        rowTag.style.display = 'none';
+
         if (evt.corrected) {
-            text = '（检测到执行报错，已自动纠正 SQL 后重试）\n' + text;
+            const note = document.createElement('div');
+            note.className = 'data-note';
+            note.textContent = '检测到执行报错，已自动纠正 SQL 后重试';
+            dataDisplay.appendChild(note);
         }
-        dataDisplay.textContent = text;
+
+        const data = evt.data;
+
+        // 兼容失败/错误场景：data 仍可能是一段人话
+        if (data == null || typeof data === 'string') {
+            renderEmpty((typeof data === 'string' && data) ? data : (evt.message || '没有返回数据'));
+            return;
+        }
+
+        const rows = Array.isArray(data.rows) ? data.rows : [];
+        const columns = Array.isArray(data.columns) ? data.columns : [];
+
+        if (!rows.length) {
+            renderEmpty(evt.message || '查询完成，但没有符合条件的数据。');
+            return;
+        }
+
+        // 每列是不是数值：用来右对齐 + tabular-nums，金额和计数一眼能比大小
+        const numeric = columns.map((_, ci) => {
+            for (const row of rows) {
+                const v = row[ci];
+                if (v === null || v === undefined) continue;
+                return typeof v === 'number';
+            }
+            return false;
+        });
+
+        const wrap = document.createElement('div');
+        wrap.className = 'data-wrap';
+        const table = document.createElement('table');
+        table.className = 'data-table';
+
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        columns.forEach((name, ci) => {
+            const th = document.createElement('th');
+            th.textContent = name;
+            if (numeric[ci]) th.classList.add('num');
+            headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        // 一律用 textContent 赋值：模型或数据里出现 <script> 也只会被当成文字
+        const tbody = document.createElement('tbody');
+        rows.forEach(row => {
+            const tr = document.createElement('tr');
+            row.forEach((value, ci) => {
+                const td = document.createElement('td');
+                if (value === null || value === undefined) {
+                    td.textContent = 'NULL';
+                    td.classList.add('null');
+                } else {
+                    td.textContent = formatCell(value, columns[ci], numeric[ci]);
+                    if (numeric[ci]) td.classList.add('num');
+                }
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        dataDisplay.appendChild(wrap);
+
+        const count = data.row_count != null ? data.row_count : rows.length;
+        const meta = document.createElement('div');
+        meta.className = 'data-meta';
+        meta.textContent = count + ' 行'
+            + (data.truncated ? '（结果已截断，只显示前 ' + (data.limit || 200) + ' 行）' : '');
+        dataDisplay.appendChild(meta);
+
+        rowTag.textContent = count + ' 行';
+        rowTag.style.display = 'inline-block';
     }
 
     // ==================== 主流程：fetch + ReadableStream ====================
@@ -176,7 +300,8 @@
 
         resultBox.style.display = 'block';
         cacheTag.style.display = 'none';
-        dataDisplay.textContent = '';
+        rowTag.style.display = 'none';
+        dataDisplay.innerHTML = '';
         typer.reset();
         askBtn.disabled = true;
         askBtn.textContent = '查询中';
@@ -187,7 +312,11 @@
         try {
             const response = await fetch(url, {
                 method: 'GET',
-                headers: { 'Accept': 'text/event-stream' },
+                headers: {
+                    'Accept': 'text/event-stream',
+                    // 同一个标签页始终用同一个 ID，后端据此保留多轮上下文
+                    'X-Session-Id': getSessionId()
+                },
                 signal: currentController.signal
             });
 

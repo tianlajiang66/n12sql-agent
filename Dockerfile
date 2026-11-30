@@ -19,7 +19,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -i ${PIP_INDEX_URL} -r requirements.txt
 
-COPY main_api.py init_db.py sql_guard.py logging_config.py ./
+COPY main_api.py init_db.py sql_guard.py logging_config.py seed_data.py ./
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # 非 root 运行；数据目录必须先建好并授权，命名卷首次挂载会继承这个属主

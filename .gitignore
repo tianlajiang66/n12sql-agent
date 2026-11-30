@@ -15,6 +15,7 @@ venv/
 *.db-journal
 *.db-wal
 *.db-shm
+*.db.bak
 
 # ===== Java / Maven =====
 target/
@@ -33,5 +34,11 @@ java-web/out/
 .DS_Store
 Thumbs.db
 
+# ===== 日志 =====
+*.log
+logs/
+
 # ===== 本地工具数据（不要提交）=====
 .workbuddy/
+# WorkBuddy 应用卡描述文件，属于本机环境，不进仓库
+.wbapp_*.genie

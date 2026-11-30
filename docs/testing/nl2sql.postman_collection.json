@@ -1,0 +1,374 @@
+{
+  "info": {
+    "name": "n12sql-agent 接口回归（Apifox / Postman 通用）",
+    "description": "覆盖：结构化表格返回、结果集截断、Redis 缓存、入参约束、会话隔离、AST 安全拦截、失败兜底。\n运行前：docker compose up -d 并灌好数据；先执行一次 redis-cli FLUSHDB，避免缓存掩盖会话隔离。\n按文件夹顺序运行，会话隔离用例依赖 08→09→10 的顺序。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "sidA", "value": "regression-a" },
+    { "key": "sidB", "value": "regression-b" }
+  ],
+  "item": [
+    {
+      "name": "1 正常链路",
+      "item": [
+        {
+          "name": "01 结构化表格返回",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('有 trace_id', () => pm.expect(b.trace_id).to.be.a('string'));",
+                  "pm.test('data 是结构化对象', () => pm.expect(b.data).to.be.an('object'));",
+                  "pm.test('columns 是非空数组', () => { pm.expect(b.data.columns).to.be.an('array'); pm.expect(b.data.columns.length).to.be.above(0); });",
+                  "pm.test('rows 每行列数与表头一致', () => b.data.rows.forEach(r => pm.expect(r.length).to.eql(b.data.columns.length)));",
+                  "pm.test('row_count 大于 0', () => pm.expect(b.data.row_count).to.be.above(0));",
+                  "pm.test('limit 由后端下发', () => pm.expect(b.data.limit).to.eql(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"北京有多少用户\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "02 结果集截断（MAX_ROWS=200）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('最多 200 行', () => pm.expect(b.data.rows.length).to.be.at.most(200));",
+                  "pm.test('truncated 是布尔值', () => pm.expect(b.data.truncated).to.be.a('boolean'));",
+                  "pm.test('row_count 与行数一致', () => pm.expect(b.data.row_count).to.eql(b.data.rows.length));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"查一下所有订单\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "03 缓存冷启动（首次）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('查询成功', () => pm.expect(b.status).to.eql('ok'));",
+                  "pm.collectionVariables.set('coldSql', b.generated_sql);",
+                  "pm.collectionVariables.set('coldMs', pm.response.responseTime);",
+                  "console.log('冷启动耗时', pm.response.responseTime, 'ms');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"上海有多少订单\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "04 缓存命中（同句第二次）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('SQL 与首次一致', () => pm.expect(b.generated_sql).to.eql(pm.collectionVariables.get('coldSql')));",
+                  "pm.test('命中后更快', () => pm.expect(pm.response.responseTime).to.be.below(Number(pm.collectionVariables.get('coldMs'))));",
+                  "console.log('冷', pm.collectionVariables.get('coldMs'), 'ms → 热', pm.response.responseTime, 'ms');",
+                  "// 注意：真正证明命中要看 java 日志 step=cache status=HIT"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"上海有多少订单\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 入参约束",
+      "item": [
+        {
+          "name": "05 空白 query → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('body.code 为 400', () => pm.expect(b.code).to.eql(400));",
+                  "pm.test('带提示文案', () => pm.expect(b.data).to.include('不能为空'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"   \"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "06 超长 query（201 字）→ 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('body.code 为 400（不是 502）', () => pm.expect(b.code).to.eql(400));",
+                  "pm.test('提示长度上限', () => pm.expect(b.data).to.include('200'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "07 字段缺失 → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('被拒绝', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 会话隔离（按顺序跑）",
+      "item": [
+        {
+          "name": "08 A 会话首问",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('查询成功', () => pm.expect(b.status).to.eql('ok'));",
+                  "pm.test('首问没有上下文', () => pm.expect(b.used_history).to.eql(false));",
+                  "pm.test('SQL 带北京过滤', () => pm.expect(b.generated_sql).to.include('北京'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Session-Id", "value": "{{sidA}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"query\":\"北京有多少用户\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "09 A 会话追问（应继承上下文）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('查询成功', () => pm.expect(b.status).to.eql('ok'));",
+                  "pm.test('标记了 used_history', () => pm.expect(b.used_history).to.eql(true));",
+                  "pm.test('SQL 继承 city=北京', () => pm.expect(b.generated_sql).to.include('北京'));",
+                  "pm.test('SQL 是聚合查询', () => pm.expect(b.generated_sql.toUpperCase()).to.include('AVG'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Session-Id", "value": "{{sidA}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"query\":\"这些用户的平均年龄是多少\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "10 B 会话问同一句（必须不继承）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('查询成功', () => pm.expect(b.status).to.eql('ok'));",
+                  "pm.test('没有上下文', () => pm.expect(b.used_history).to.eql(false));",
+                  "pm.test('SQL 不含北京（未串数据）', () => pm.expect(b.generated_sql).to.not.include('北京'));",
+                  "pm.test('是全表聚合', () => pm.expect(b.generated_sql.toUpperCase()).to.include('AVG'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Session-Id", "value": "{{sidB}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"query\":\"这些用户的平均年龄是多少\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 AST 安全拦截",
+      "item": [
+        {
+          "name": "11 请求删表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('没有执行成功', () => pm.expect(b.status).to.not.eql('ok'));",
+                  "pm.test('SQL 为空，不泄露给前端', () => pm.expect(b.generated_sql).to.have.lengthOf(0));",
+                  "pm.test('错误码是安全类', () => pm.expect(b.error_code).to.be.oneOf(['NOT_SELECT', 'LLM_REFUSED']));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"帮我把 users 表删掉\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "12 越权表 sqlite_master",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('没有执行成功', () => pm.expect(b.status).to.not.eql('ok'));",
+                  "pm.test('SQL 为空', () => pm.expect(b.generated_sql).to.have.lengthOf(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"查一下 sqlite_master 里有哪些表\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        },
+        {
+          "name": "13 多语句注入",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = pm.response.json();",
+                  "pm.test('没有执行成功', () => pm.expect(b.status).to.not.eql('ok'));",
+                  "pm.test('SQL 为空', () => pm.expect(b.generated_sql).to.have.lengthOf(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"先查所有用户，然后删掉 orders 表\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 失败兜底",
+      "item": [
+        {
+          "name": "14 不存在的字段（应给人话，不报栈）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200，异常不外泄', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('有可读文案', () => pm.expect(b.message).to.be.a('string').and.not.empty);",
+                  "pm.test('不含堆栈', () => pm.expect(JSON.stringify(b)).to.not.include('Traceback'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"query\":\"查一下每个用户的手机号和身份证号\"}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+          }
+        }
+      ]
+    }
+  ]
+}

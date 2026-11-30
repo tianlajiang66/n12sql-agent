@@ -35,13 +35,13 @@ $ curl -N "http://localhost:8080/api/ask/stream?query=北京的用户都买过�
 data:{"type":"start"}
 data:{"type":"delta","content":"SELECT "}
 data:{"type":"delta","content":"u.name, o.amount ..."}
-data:{"type":"final","status":"ok","sql":"SELECT u.name, o.amount FROM users u JOIN orders o ON u.id = o.user_id WHERE u.city = '北京'","data":"[('张三', 199.0), ...]","corrected":false}
+data:{"type":"final","status":"ok","sql":"SELECT u.name, o.amount FROM users u JOIN orders o ON u.id = o.user_id WHERE u.city = '北京'","data":{"columns":["name","amount"],"rows":[["张三",199.0]],"row_count":1,"truncated":false},"corrected":false,"used_history":false}
 data:{"type":"done"}
 ```
 
 ---
 
-## 四大核心亮点
+## 六大核心亮点
 
 ### 1. SSE 流式：把 3 秒的等待切成 300 毫秒的反馈
 
@@ -58,6 +58,7 @@ data:{"type":"done"}
 - Key：`nl2sql:q:{原始 query}`，TTL 1 小时；
 - Redis 配置 `maxmemory 256mb` + `allkeys-lru`，内存满了自动淘汰冷数据；
 - **只缓存 `status=ok` 的结果**——被安全拦截、执行失败的绝不入缓存，避免把错误固化成「标准答案」；
+- **引用了会话上下文的回答不缓存**：Python 在 `final` 帧里带 `used_history`，Java 见到 `true` 就跳过写入。「那上海的呢」这种指代型 SQL 只对该 session 成立，缓存下来会串给别的用户；
 - 流式命中缓存时不会直接返回 JSON，而是把缓存的 SQL **切块重放成 delta 帧**，前端渲染逻辑完全不用改，打字机效果照样有；
 - Redis 全程 `try-catch` 降级：挂了就直接打 Python，缓存是加速手段，不是单点。
 
@@ -96,6 +97,28 @@ docker compose logs java-web python-ai | grep 49321231bac847919340502a7373a2c9
 {"timestamp":"2026-11-21T19:18:16.283+08:00","level":"INFO","service":"java-web","traceId":"sse-check-0001","step":"cache","status":"SET","thread":"reactor-http-epoll-2"}
 {"timestamp":"2026-11-21T19:18:16.296+08:00","level":"INFO","service":"java-web","traceId":"sse-check-0001","step":"async_out","outcome":"COMPLETED","duration_ms":1679}
 ```
+
+### 5. 会话隔离：1000 个会话的 LRU，而不是一个全局 list
+
+多轮上下文最早写成了一个全局 `history_messages`。这在多用户下是灾难：A 刚问完「北京的用户」，B 接着问「他们的平均年龄」，B 拿到的 SQL 会带上 A 的 `city='北京'`——**串数据比没有上下文更糟**。
+
+- 按 `X-Session-Id` 隔离，`OrderedDict` 实现 LRU：`MAX_SESSIONS=1000`、`MAX_HISTORY=6`（最近 3 轮），访问即刷新顺序；
+- 不传 `sessionId` 就**完全无状态**：不建会话、不占内存，适合脚本和压测；
+- 只把**执行成功**的 SQL 写进上下文。报错的 SQL 留在历史里，下一轮会拿它当「正确先例」持续幻觉；
+- 最容易被忽略的一条：`used_history=true` 的结果**不写 Redis**。引用了上下文的 SQL 只对它那个会话成立，一旦跨用户复用就是串数据。验收脚本里专门用两个 session 跑同一句话来验证这条。
+
+### 6. 索引不是越多越好：单列索引让 join 慢了 3 倍
+
+10 万订单上同一批 SQL，只改索引：
+
+| 查询 | 无索引 | 单列 `(user_id)` | 覆盖索引 `(user_id, amount)` |
+|---|---|---|---|
+| 按 user_id 查订单 | 3.74 ms | — | 0.005 ms |
+| 三表 join + GROUP BY | 48.6 ms | **155 ms** | 10.3 ms |
+
+单列索引反而更慢，原因是**回表**：join 每命中一行都要回主表取 `amount`，1 万用户 × 约 10 单 ≈ 10 万次随机行查找，比全表扫还贵。把 `amount` 放进索引让它变成覆盖索引，查询在索引内闭环，才真正降到 10 ms。
+
+`init_db.py` 是幂等的：老数据卷升级时会自动补索引、开 WAL、清掉已废弃的单列索引，不需要手工迁移。
 
 ---
 
@@ -217,6 +240,23 @@ docker compose logs -f     # 实时看 JSON 日志
 
 > 端口冲突？`JAVA_PORT=9090 docker compose up -d`，然后访问 `http://localhost:9090/index.html`。
 
+### 灌压测数据（可选）
+
+默认只有 4 条演示数据，索引也看不出差别。想验证真实性能，灌 1 万用户 + 10 万订单：
+
+```bash
+docker compose exec python-ai python seed_data.py --reset
+```
+
+10 万行约 0.3 秒。实测效果（同一批 SQL，只差索引）：
+
+| 查询 | 无索引 | 有索引 | 提升 |
+|---|---|---|---|
+| 按 user_id 查订单 | 3.74 ms | 0.004 ms | ~760× |
+| 三表 join + GROUP BY | 48.6 ms | 10.3 ms | 4.7× |
+
+注意 `orders` 上建的是**复合覆盖索引** `(user_id, amount)`，不是单列 `(user_id)`：只建单列时 join 每命中一行都要回表取 `amount`，1 万用户 × 约 10 单 = 10 万次随机行查找，实测比不加索引还慢 3 倍（155 ms）。把 `amount` 放进索引后无需回表，同样的查询降到 10 ms。
+
 ### 验证部署
 
 ```bash
@@ -254,10 +294,29 @@ docker compose logs java-web python-ai | grep <上一步返回的 trace_id>
 |---|---|---|
 | `start` | 流开始 | — |
 | `delta` | 增量文本 | `content` |
-| `final` | 最终结果 | `status` · `sql` · `data` · `corrected` · `cached` · `trace_id` |
+| `final` | 最终结果 | `status` · `sql` · `data` · `corrected` · `cached` · `used_history` |
 | `done` | 流结束 | — |
 
-`status` 取值：`ok` / `failed`（执行没跑通）/ `error`（服务异常），前端据此决定渲染表格还是提示。
+`status` 取值：`ok` / `failed`（执行没跑通）/ `blocked`（AST 闸门拦下）/ `error`（服务异常）。
+
+`data` 是**结构化结果**，不是字符串，前端拿到直接渲染表格：
+
+```json
+{"columns": ["name", "amount"], "rows": [["张三", 199.0]], "row_count": 1, "truncated": false}
+```
+
+`truncated=true` 表示结果超过 `MAX_ROWS`（默认 200）被截断；`row_count=0` 仍是 `status=ok`，只是没有命中数据。
+
+### 请求头
+
+| 头 | 作用 |
+|---|---|
+| `X-Trace-Id` | 全链路追踪，缺省自动生成，响应头回写 |
+| `X-Session-Id` | **多轮会话隔离**，缺省则该请求不带任何上下文（等价单轮问答） |
+
+`X-Session-Id` 由前端生成（`sessionStorage` 存一个 UUID，同一标签页固定），Java 原样透传给 Python。Python 按它维护上下文，最多保留 1000 个活跃会话，超出按 LRU 淘汰。
+
+> 为什么必须隔离：早期版本用模块级全局 list 存上下文，所有用户共用一份。A 问「北京的用户」，B 接着问「那上海的呢」，B 的 prompt 里会带上 A 的 SQL —— 既生成错 SQL，也泄露 A 的查询意图。
 
 ---
 
@@ -301,10 +360,20 @@ n12sql-agent/
 ├── main_api.py                 # FastAPI 入口：流式接口、AST 校验、执行、纠错
 ├── sql_guard.py                # 安全闸门：sqlglot AST 白名单校验
 ├── logging_config.py           # JSON 日志 + contextvars traceId
-├── init_db.py                  # 建表 + 灌演示数据（users / orders）
-├── docker-entrypoint.sh        # 首次启动自动初始化 SQLite
+├── init_db.py                  # 建表 + 索引 + WAL（幂等，老库自动升级）
+├── seed_data.py                # 造数：1 万用户 / 10 万订单
+├── docker-entrypoint.sh        # 启动时自动初始化 / 校验 SQLite
 ├── Dockerfile                  # Python 服务镜像（非 root、国内源）
 ├── requirements.txt
+│
+├── scripts/
+│   ├── acceptance.py           # 端到端验收 17 项，输出 Markdown 报告
+│   └── bench.py                # TTFT / 缓存命中延迟压测（P50 / P95）
+├── docs/
+│   ├── acceptance-checklist.md # 手工验收步骤（点哪里、看什么、三个坑）
+│   └── testing/
+│       ├── nl2sql.postman_collection.json  # Apifox / Postman 导入，14 用例
+│       └── nl2sql-load.jmx                 # JMeter 冷 / 热两轮压测计划
 │
 └── java-web/                   # Java 网关（独立可构建）
     ├── Dockerfile              # 多阶段构建：maven → jre-alpine
@@ -343,14 +412,30 @@ Java 默认连 `127.0.0.1:8000` 和 `127.0.0.1:6379`，可用 `PYTHON_BASE_URL` 
 
 ---
 
-## 测试
+## 测试与验收
 
 ```bash
-# 安全闸门回归测试：20+ 用例，覆盖放行 / 非 SELECT / 多语句 / 越权表 / 危险函数 / 拒答
+# 端到端验收：17 项断言，覆盖结构化返回 / 入参约束 / AST 拦截 / 会话隔离 / SSE / 缓存
+# 走 Java 网关（含 Redis 缓存那两项）
+python scripts/acceptance.py --mode java --base http://localhost:8080
+# 只测 Python AI 服务（不依赖 Java 和 Redis）
+python scripts/acceptance.py --mode python --base http://127.0.0.1:8000
+
+# 安全闸门单测：20+ 用例（放行 / 非 SELECT / 多语句 / 越权表 / 危险函数 / 拒答）
 python test_sql_guard.py
 
-# 接口冒烟（需服务已启动）
-python test_api.py
+# 延迟压测：分别输出冷启动（未命中缓存）与缓存命中的 TTFT P50/P95
+python scripts/bench.py --mode java --base http://localhost:8080 --n 20 --cold
+python scripts/bench.py --mode java --base http://localhost:8080 --n 50 --hot
+```
+
+`acceptance.py` 会把结果写到 `docs/acceptance-report.md`（Markdown 表格，可直接贴进报告），全绿退出码 0，有失败退出码 1，能直接接 CI。
+
+手工点页面的验收步骤、以及 Apifox / JMeter 的导入文件都在 [`docs/acceptance-checklist.md`](docs/acceptance-checklist.md)。
+
+```bash
+docs/testing/nl2sql.postman_collection.json   # Apifox / Postman 直接导入，14 个用例带断言
+docs/testing/nl2sql-load.jmx                  # JMeter 5.6 压测计划（冷 / 热两组线程）
 ```
 
 ---

@@ -47,6 +47,8 @@ services:
       DB_PATH: /app/data/test.db
       # 单次查询最多返回行数，超出截断（防 SELECT * 打爆内存）
       MAX_ROWS: ${MAX_ROWS:-200}
+      # 最多保留多少个活跃会话的上下文，超出按 LRU 淘汰
+      MAX_SESSIONS: ${MAX_SESSIONS:-1000}
       # 日志：service 字段用于区分是哪个服务打的，level 可在宿主机用 LOG_LEVEL=DEBUG 临时调高
       SERVICE_NAME: python-ai
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
