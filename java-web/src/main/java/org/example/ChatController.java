@@ -11,7 +11,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.bind.annotation.*;
@@ -197,21 +199,23 @@ public class ChatController {
         return emitter;
     }
 
-    /** 非流式接口保留，老前端/排障用 */
+    /** 非流式接口保留，老前端/排障/压测用 */
     @PostMapping("/ask")
-    public Object askAgent(@RequestBody QueryRequest request,
-                           @RequestHeader(value = SESSION_HEADER, required = false) String sessionId) {
+    public ResponseEntity<Object> askAgent(@RequestBody QueryRequest request,
+                                           @RequestHeader(value = SESSION_HEADER, required = false) String sessionId) {
         long startedAt = System.currentTimeMillis();
         String query = request == null ? null : request.getQuery();
         final String sid = normalizeSessionId(sessionId);
 
-        // 网关先挡一层：空白 / 超长都是 400，不该花钱调一次模型再让 Python 回 422
+        // 网关先挡一层：空白 / 超长直接 422，不该花钱调一次模型再让 Python 回 422。
+        // 状态码与 Python 侧 Pydantic 保持一致，调用方只需处理一种契约。
         String badQuery = badQueryReason(query);
         if (badQuery != null) {
             log.warn("请求参数不合法", kv("step", "ask_in"),
-                    kv("status", "BAD_REQUEST"), kv("reason", badQuery),
+                    kv("status", "UNPROCESSABLE"), kv("reason", badQuery),
                     kv("query_len", query == null ? 0 : query.length()));
-            return Map.of("code", 400, "trace_id", TraceContext.currentTraceId(), "data", badQuery);
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(
+                    Map.of("code", 422, "trace_id", TraceContext.currentTraceId(), "data", badQuery));
         }
 
         boolean cacheable = true;
@@ -225,7 +229,8 @@ public class ChatController {
                 log.info("缓存命中", kv("step", "cache"), kv("status", "HIT"), kv("cacheKey", cacheKey),
                         kv("duration_ms", System.currentTimeMillis() - startedAt));
                 try {
-                    return withTraceId(objectMapper.readValue(cached, new TypeReference<Map<String, Object>>() {}));
+                    return ResponseEntity.ok(
+                            withTraceId(objectMapper.readValue(cached, new TypeReference<Map<String, Object>>() {})));
                 } catch (Exception e) {
                     log.warn("缓存反序列化失败，忽略缓存",
                             kv("step", "cache"), kv("status", "ERROR"), kv("error", e.getMessage()));
@@ -260,7 +265,7 @@ public class ChatController {
             error.put("user_query", query);
             error.put("generated_sql", "");
             error.put("data", "调用 Python AI 服务失败（" + pythonBaseUrl + "）：" + e.getMessage());
-            return error; // 失败结果不写缓存
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(error); // 失败结果不写缓存
         }
 
         // 引用了会话上下文的回答只对该 session 成立，跨用户复用等于串数据
@@ -270,7 +275,7 @@ public class ChatController {
 
         log.info("查询处理完成", kv("step", "ask_out"), kv("status", "SUCCESS"),
                 kv("user_query", query), kv("duration_ms", System.currentTimeMillis() - startedAt));
-        return withTraceId(result);
+        return ResponseEntity.ok(withTraceId(result));
     }
 
     // ==================== 带 traceId 的响应体 ====================

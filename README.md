@@ -434,9 +434,13 @@ python scripts/bench.py --mode java --base http://localhost:8080 --n 50 --hot
 手工点页面的验收步骤、以及 Apifox / JMeter 的导入文件都在 [`docs/acceptance-checklist.md`](docs/acceptance-checklist.md)。
 
 ```bash
-docs/testing/nl2sql.postman_collection.json   # Apifox / Postman 直接导入，14 个用例带断言
-docs/testing/nl2sql-load.jmx                  # JMeter 5.6 压测计划（冷 / 热两组线程）
+docs/testing/nl2sql.postman_collection.json   # 完整回归：14 个用例带断言
+docs/testing/apifox-5cases.json               # 5 个演示用例（正常/多轮/乱码/删表/超长）
+docs/testing/nl2sql-load.jmx                  # JMeter 压测：动态 Query + 固定 Query 两组
+docs/testing/jmeter-report/index.html         # 用上面计划实跑生成的 HTML 报告
 ```
+
+导入方式、参数含义、报告怎么读，都在 [`docs/testing/README.md`](docs/testing/README.md)。
 
 ---
 

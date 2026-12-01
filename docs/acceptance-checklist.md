@@ -159,11 +159,11 @@ python-ai  step=chat_in       → step=llm_call    → step=sql_guard → step=s
 ## 6. 入参约束（P0）
 
 ```bash
-# 空白：应 400
+# 空白：应 422
 curl -s -o /dev/null -w "%{http_code}\n" -H "Content-Type: application/json" \
      -d '{"query":"   "}' http://localhost:8080/api/ask
 
-# 201 字：应 400（网关自己拦，不再转发给 Python）
+# 201 字：应 422（网关自己拦，不再转发给 Python）
 curl -s -H "Content-Type: application/json" \
      -d "{\"query\":\"$(python -c 'print("查"*201)')\"}" \
      http://localhost:8080/api/ask

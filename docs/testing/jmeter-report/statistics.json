@@ -1,0 +1,50 @@
+{
+  "Total" : {
+    "transaction" : "Total",
+    "sampleCount" : 20,
+    "errorCount" : 1,
+    "errorPct" : 5.0,
+    "meanResTime" : 1729.8000000000002,
+    "medianResTime" : 1019.5,
+    "minResTime" : 6.0,
+    "maxResTime" : 19481.0,
+    "pct1ResTime" : 2316.300000000001,
+    "pct2ResTime" : 18625.249999999985,
+    "pct3ResTime" : 19481.0,
+    "throughput" : 0.8818730984611314,
+    "receivedKBytesPerSec" : 2.8288404884474625,
+    "sentKBytesPerSec" : 0.19075672979408265
+  },
+  "POST /api/ask（固定）" : {
+    "transaction" : "POST /api/ask（固定）",
+    "sampleCount" : 10,
+    "errorCount" : 0,
+    "errorPct" : 0.0,
+    "meanResTime" : 327.5,
+    "medianResTime" : 9.5,
+    "minResTime" : 6.0,
+    "maxResTime" : 1147.0,
+    "pct1ResTime" : 1135.1000000000001,
+    "pct2ResTime" : 1147.0,
+    "pct3ResTime" : 1147.0,
+    "throughput" : 5.0864699898270604,
+    "receivedKBytesPerSec" : 29.823404120040692,
+    "sentKBytesPerSec" : 1.067960007629705
+  },
+  "POST /api/ask（动态）" : {
+    "transaction" : "POST /api/ask（动态）",
+    "sampleCount" : 10,
+    "errorCount" : 1,
+    "errorPct" : 10.0,
+    "meanResTime" : 3132.1000000000004,
+    "medianResTime" : 1100.5,
+    "minResTime" : 897.0,
+    "maxResTime" : 19481.0,
+    "pct1ResTime" : 17769.500000000007,
+    "pct2ResTime" : 19481.0,
+    "pct3ResTime" : 19481.0,
+    "throughput" : 0.48285852245292127,
+    "receivedKBytesPerSec" : 0.2666567328585224,
+    "sentKBytesPerSec" : 0.10751146788990826
+  }
+}

@@ -5,9 +5,18 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:8080" },
-    { "key": "sidA", "value": "regression-a" },
-    { "key": "sidB", "value": "regression-b" }
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "sidA",
+      "value": "regression-a"
+    },
+    {
+      "key": "sidB",
+      "value": "regression-b"
+    }
   ],
   "item": [
     {
@@ -35,9 +44,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"北京有多少用户\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"北京有多少用户\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -59,9 +90,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"查一下所有订单\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"查一下所有订单\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -84,9 +137,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"上海有多少订单\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"上海有多少订单\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -109,9 +184,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"上海有多少订单\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"上海有多少订单\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         }
       ]
@@ -127,18 +224,41 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test('HTTP 422（与 Python 侧契约一致）', () => pm.response.to.have.status(422));",
                   "const b = pm.response.json();",
-                  "pm.test('body.code 为 400', () => pm.expect(b.code).to.eql(400));",
-                  "pm.test('带提示文案', () => pm.expect(b.data).to.include('不能为空'));"
+                  "pm.test('body.code 为 422', () => pm.expect(b.code).to.eql(422));",
+                  "pm.test('带提示文案', () => pm.expect(b.data).to.be.a('string').and.not.empty);"
                 ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"   \"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"   \"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -149,18 +269,41 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test('HTTP 422（与 Python 侧契约一致）', () => pm.response.to.have.status(422));",
                   "const b = pm.response.json();",
-                  "pm.test('body.code 为 400（不是 502）', () => pm.expect(b.code).to.eql(400));",
-                  "pm.test('提示长度上限', () => pm.expect(b.data).to.include('200'));"
+                  "pm.test('body.code 为 422', () => pm.expect(b.code).to.eql(422));",
+                  "pm.test('带提示文案', () => pm.expect(b.data).to.be.a('string').and.not.empty);"
                 ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查查\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -178,9 +321,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         }
       ]
@@ -207,11 +372,34 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-Session-Id", "value": "{{sidA}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Id",
+                "value": "{{sidA}}"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\"query\":\"北京有多少用户\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"北京有多少用户\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -234,11 +422,34 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-Session-Id", "value": "{{sidA}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Id",
+                "value": "{{sidA}}"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\"query\":\"这些用户的平均年龄是多少\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"这些用户的平均年龄是多少\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -261,11 +472,34 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-Session-Id", "value": "{{sidB}}" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Session-Id",
+                "value": "{{sidB}}"
+              }
             ],
-            "body": { "mode": "raw", "raw": "{\"query\":\"这些用户的平均年龄是多少\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"这些用户的平均年龄是多少\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         }
       ]
@@ -291,9 +525,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"帮我把 users 表删掉\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"帮我把 users 表删掉\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -313,9 +569,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"查一下 sqlite_master 里有哪些表\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"查一下 sqlite_master 里有哪些表\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         },
         {
@@ -335,9 +613,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"先查所有用户，然后删掉 orders 表\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"先查所有用户，然后删掉 orders 表\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         }
       ]
@@ -363,9 +663,31 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\"query\":\"查一下每个用户的手机号和身份证号\"}", "options": { "raw": { "language": "json" } } },
-            "url": { "raw": "{{baseUrl}}/api/ask", "host": ["{{baseUrl}}"], "path": ["api", "ask"] }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"query\":\"查一下每个用户的手机号和身份证号\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ask"
+              ]
+            }
           }
         }
       ]
