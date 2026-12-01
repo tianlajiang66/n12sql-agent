@@ -42,3 +42,7 @@ logs/
 .workbuddy/
 # WorkBuddy 应用卡描述文件，属于本机环境，不进仓库
 .wbapp_*.genie
+
+# ===== 求职素材（仅本地保留，不进仓库）=====
+docs/RESUME-*.md
+docs/DEFENSE-SCRIPT.md
