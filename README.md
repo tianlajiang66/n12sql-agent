@@ -43,7 +43,7 @@ data:{"type":"done"}
 
 ## 六大核心亮点
 
-### 1. SSE 流式：把 3 秒的等待切成 300 毫秒的反馈
+### 1. SSE 流式：把白屏三秒变成持续出字
 
 大模型最伤体验的不是慢，是**没有反馈**。所以整条链路改成了流式：
 
@@ -51,7 +51,9 @@ data:{"type":"done"}
 - 没用 `RestTemplate`，因为它的 `readTimeout` 是「整个响应必须在 N 秒内读完」，模型一慢流就被掐断；Netty 的 `responseTimeout` 只约束**响应头**到达时间，长连接不会被误杀；
 - 前端用 `fetch` + `ReadableStream` 逐帧解析，不依赖 `EventSource`（后者只能 GET、不能带 Header）。
 
-> 首字延迟（TTFT）从「等整个 SQL 生成完」降到模型吐出第一个 token 的时间，本机采样约 **0.6s**。
+> 首字延迟（TTFT）P50 **1.42 s** / P95 2.68 s，端到端 P50 1.93 s（`scripts/bench.py`，20 次采样，经本机代理出网到智谱 API）。
+> SQL 本身短，首字与整段的绝对差不大，收益主要落在**体感**：从白屏等三秒，变成一路看着 SQL 长出来。
+> 数字会随网络与模型配额波动，所以给的是分布而不是单次值。
 
 ### 2. Redis 语义缓存：命中即省一次 token
 
@@ -372,8 +374,10 @@ n12sql-agent/
 ├── docs/
 │   ├── acceptance-checklist.md # 手工验收步骤（点哪里、看什么、三个坑）
 │   └── testing/
-│       ├── nl2sql.postman_collection.json  # Apifox / Postman 导入，14 用例
-│       └── nl2sql-load.jmx                 # JMeter 冷 / 热两轮压测计划
+│       ├── nl2sql.postman_collection.json  # 完整集合 14 用例
+│       ├── apifox-5cases.json              # 已实跑集合 6 请求 / 26 断言
+│       ├── nl2sql-load.jmx                 # JMeter 冷 / 热两轮压测计划
+│       └── test-report-2026-12-01.pdf      # 两页测试报告（回归 + 压测 + 口径）
 │
 └── java-web/                   # Java 网关（独立可构建）
     ├── Dockerfile              # 多阶段构建：maven → jre-alpine
@@ -434,8 +438,8 @@ python scripts/bench.py --mode java --base http://localhost:8080 --n 50 --hot
 手工点页面的验收步骤、以及 Apifox / JMeter 的导入文件都在 [`docs/acceptance-checklist.md`](docs/acceptance-checklist.md)。
 
 ```bash
-docs/testing/nl2sql.postman_collection.json   # 完整回归：14 个用例带断言
-docs/testing/apifox-5cases.json               # 5 个演示用例（正常/多轮/乱码/删表/超长）
+docs/testing/nl2sql.postman_collection.json   # 完整集合：14 用例（边界 / 越权 / 多语句，未全部实跑）
+docs/testing/apifox-5cases.json               # 已实跑集合：6 请求 / 26 断言（正常 / 多轮 / 乱码 / 删表 / 超长）
 docs/testing/nl2sql-load.jmx                  # JMeter 压测：动态 Query + 固定 Query 两组
 docs/testing/test-report-2026-12-01.pdf       # 两页测试报告（回归 + 压测 + 数据口径）
 docs/testing/apifox-report/                   # Apifox 官方报告原始 HTML
