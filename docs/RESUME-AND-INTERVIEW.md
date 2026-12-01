@@ -7,26 +7,47 @@
 ## 一、简历（STAR 法则，可直接粘贴）
 
 **项目名称：基于大模型的高可用 NL2SQL 智能数据查询平台**
-`Java 17 / Spring Boot 3.2 / WebClient / Redis / FastAPI / sqlglot / Docker Compose`
+`Java 17 / Spring Boot 3.2 / WebClient / Redis / FastAPI / sqlglot / SQLite / Docker Compose`
 
 **S｜背景**
 传统取数依赖开发写 SQL，业务方提需求到拿到数据通常要半天。目标是做一个「输入中文直接出结果」的平台，同时解决三个工程难题：大模型响应慢、重复提问烧 token、模型幻觉可能生成破坏性 SQL。
 
 **T｜任务**
-独立完成从网关到 AI 服务的全链路设计与实现，要求：首屏有反馈、结果可缓存、SQL 必须安全、线上可排障。
+独立完成从网关到 AI 服务的全链路设计与实现，要求：首屏有反馈、结果可缓存、多用户上下文不串、SQL 必须安全、线上可排障。
 
 **A｜行动**
-采用 Java + Python 异构架构：Java 网关负责缓存、流式转发与追踪，Python 负责 Prompt 工程、AST 校验与执行；用 SSE 替代一次性返回，用 WebClient 替代 RestTemplate 承载长连接；引入 Redis 做语义缓存并全程降级；用 sqlglot 解析 AST 做结构化安全校验；基于 MDC + contextvars 打通跨语言 traceId。
+采用 Java + Python 异构架构：Java 网关负责缓存、流式转发与追踪，Python 负责 Prompt 工程、AST 校验与执行；用 SSE 替代一次性返回，用 WebClient 替代 RestTemplate 承载长连接；引入 Redis 做语义缓存并全程降级；按会话隔离上下文（LRU 1000）；用 sqlglot 解析 AST 做结构化安全校验；用覆盖索引把 join 聚合降到 10 ms 级；基于 MDC + contextvars 打通跨语言 traceId。
 
 **R｜结果**
-首字响应从「等整段生成」降到亚秒级（本机采样 TTFT ≈ 0.6s）；缓存命中时耗时由 ~2.0s 降至 ~0.17s（约 12 倍）；恶意 / 越权 SQL 拦截率 100%（含 DDL、DML、多语句、系统表）；排障从「翻两个服务的日志」变成「一次 grep 出完整时间线」。
+首字延迟 P50 1.42 s / P95 2.68 s（20 次采样，经本机代理出网）；缓存命中中位 9.5 ms，冷启 1147 ms（约 120 倍）；10 万订单 join 聚合 48.6 ms → 10.3 ms；恶意 / 越权 SQL 全部拦截（28 个安全用例 + 5 类恶意输入），接口回归 6 用例 / 26 断言 100% 通过。
 
-### 四条可直接用的简历条目
+### 七条可直接用的简历条目
 
-- **异构微服务与容器化交付**：Java（Spring Boot）作为业务网关托管前端与缓存，Python（FastAPI）承载 AI 推理，两者通过 HTTP/SSE 解耦；基于 Docker Compose 编排三服务（含 Redis），配置 healthcheck 保证启动顺序，实现 `docker compose up -d` 一键部署与异常自愈。
-- **全链路流式交互（SSE）**：针对大模型生成慢的痛点改造为 SSE 流式输出，Java 侧以 **WebClient（Reactor Netty）替代 RestTemplate**，规避同步阻塞导致的流中断；前端用 `ReadableStream` 逐帧渲染，实现打字机效果，**首字响应（TTFT）缩短至 0.6s 量级**。
-- **Redis 语义缓存与高可用降级**：在网关层缓存高频 Query（TTL 1h + `allkeys-lru`），仅缓存成功结果避免错误固化；流式命中时把缓存 SQL 切块重放为 delta 帧，前端零改动；缓存链路全程 try-catch 降级，Redis 故障不影响主流程，**命中场景耗时下降约 12 倍**。
-- **AST 深度防御与全链路追踪**：摒弃正则，用 `sqlglot` 解析 AST，校验根节点类型、表白名单、危险函数，并以 SQLite 只读连接做纵深防御；同时基于 **MDC + contextvars** 实现跨 Java/Python 的 TraceId 透传，解决 Reactor 异步线程上下文丢失问题，两端 JSON 日志可按 traceId 秒级定位。
+技术栈：Java 17 · Spring Boot 3.2 · WebClient(Reactor Netty) · Redis · Python FastAPI · sqlglot · SQLite · Docker Compose
+
+- **项目描述**：面向「输入中文直接取数」的智能查询平台，解决三件事——大模型响应慢、重复提问烧 Token、幻觉生成破坏性 SQL；独立完成网关 → AI 服务 → 数据层的全链路设计与实现，涵盖会话隔离、安全闸门、语义缓存与可观测性。
+- **异构服务与容器化交付**：Java 网关负责缓存、SSE 转发与链路追踪，Python（FastAPI）负责 Prompt 工程、AST 校验与执行，二者经 HTTP/SSE 解耦；Docker Compose 编排三服务（含 Redis），healthcheck 保证启动顺序，`docker compose up -d` 一键拉起全栈。
+- **全链路流式交互（SSE）**：将「整段返回」改造为 SSE 流式，Java 侧以 **WebClient 替代 RestTemplate**，规避 `readTimeout` 掐断长连接与线程阻塞；前端 `ReadableStream` 逐帧渲染打字机效果，首字延迟 P50 **1.42 s** / P95 2.68 s（20 次采样），相较等整段生成（P50 1.93 s）提前可见。
+- **语义缓存与高可用降级**：网关层缓存高频 Query（TTL 1h + `allkeys-lru`），只缓存「无多轮上下文且执行成功」的结果，避免错误固化与跨会话污染；命中时把缓存 SQL 切块重放为 delta 帧，前端零改动；缓存链路全程 `try-catch` 降级，Redis 故障不影响主流程。5 并发压测下命中中位 **9.5 ms**，冷启 1147 ms。
+- **会话隔离（P0）**：废除全局历史，按 `X-Session-Id` 维护 **1000 会话 LRU** 上下文（无 sessionId 时完全无状态），Java 侧流式 / 非流式 / 缓存重放三条链路统一透传；同一句追问「他们的平均年龄」，A 会话生成带 `city='北京'` 的聚合，B 会话生成全表聚合，跨会话串数据问题消除，并落为回归断言。
+- **查询性能与索引优化**：为 1 万用户 / 10 万订单造数并开启 WAL；按执行计划把单列索引改为**覆盖索引** `orders(user_id, amount)`，join 聚合 48.6 ms → **10.3 ms**；排查中发现单列索引因回表反而升至 155 ms，按 `user_id` 查单用户订单 3.74 ms → 0.005 ms。
+- **AST 深度防御与全链路追踪**：摒弃正则，用 `sqlglot` 解析 AST 校验根节点类型、表白名单、危险函数，配合 SQLite 只读连接纵深防御，28 个安全用例 + 5 类恶意输入全部拦截；基于 **MDC + contextvars** 实现跨 Java/Python 的 TraceId 透传（解决 Reactor 异步线程上下文丢失），traceId 同时回写响应体；Apifox 自动化回归 6 用例 / 26 断言 100% 通过，端到端验收 17 项全绿。
+
+### 数字口径对照（旧稿 → 实测 → 建议写法）
+
+| 旧稿表述 | 实测情况 | 建议 |
+|---|---|---|
+| 「TTFT 降至约 0.6 s」 | 20 次采样 P50 **1.42 s**、P95 2.68 s；早期 5 次小样本曾到 0.83 s | 写 **1.42 s（P50，20 次采样）**。面试官问「0.6 怎么来的」比问「1.4 够不够快」难回答得多 |
+| 「命中耗时 2.0 s → 0.17 s（12 倍）」 | JMeter 5 并发：冷启 1147 ms、命中中位 **9.5 ms** | 写「命中中位 9.5 ms，冷启 1147 ms」，并注明 5 并发 |
+| 「拦截率 100%」 | 28/28 安全用例 + 回归里 5 类恶意输入全拦 | 保留，但补上「28 个用例」这个可核对的分母 |
+| 「QPS 提升 X 倍」 | 缓存只优化延迟；吞吐 0.48 → 5.09 req/s（5 线程） | 不写倍数，写吞吐并注明线程数 |
+
+### 四条最容易被追问的数字（背下来）
+
+1. **9.5 ms 怎么来的**：JMeter 固定 Query 组，5 线程 × 2 循环，第一条 1147 ms（冷），后九条取中位数。
+2. **10.3 ms 怎么来的**：10 万订单 join 聚合，`EXPLAIN QUERY PLAN` 确认走覆盖索引不回表；同样 SQL 删掉索引是 48.6 ms。
+3. **为什么单列索引更慢**：二级索引拿到主键必须回表取 `amount`，随机 IO 抵消了顺序扫描的优势，155 ms。
+4. **1.42 s 是端到端**：含出网代理到智谱 API 的时延，模型本身首 token 更快；换个网络环境数字会变，所以一并给了 P95。
 
 ---
 
@@ -190,6 +211,6 @@ public static void runWith(String traceId, Runnable action) {
 
 > 我做了一个 NL2SQL 的智能取数平台，用户输入中文就能查出多表关联的数据。架构上是 Java 网关 + Python AI 服务的异构组合，Java 负责缓存、流式转发和全链路追踪，Python 负责 Prompt、SQL 安全校验和执行。
 >
-> 我在这个项目里主要解决四个工程问题：一是用 SSE + WebClient 把大模型的等待变成流式反馈，首字能到 0.6 秒；二是用 Redis 做语义缓存，命中时快 10 倍以上，而且 Redis 挂了能自动降级；三是用 sqlglot 解析 AST 做安全闸门，DDL、DML、越权表全部拦掉，再加只读连接做纵深防御；四是用 MDC 加 contextvars 打通 Java 和 Python 的 traceId——这里最麻烦的是 Reactor 线程切换会丢上下文，我用手动搬运解决的。
+> 我在这个项目里主要解决五个问题：一是用 SSE + WebClient 把大模型的等待变成流式反馈，首字延迟 P50 1.4 秒；二是用 Redis 做语义缓存，命中中位 9.5 毫秒、冷启 1.1 秒，而且 Redis 挂了能自动降级；三是给多轮上下文加会话隔离，1000 个会话各管各的，不会串话；四是用 sqlglot 解析 AST 做安全闸门，DDL、DML、越权表全部拦掉，再加只读连接做纵深防御；五是用 MDC 加 contextvars 打通 Java 和 Python 的 traceId——这里最麻烦的是 Reactor 线程切换会丢上下文，我用手动搬运解决的。
 >
-> 整个项目是 Docker Compose 一键部署的，三条命令就能跑起来。
+> 整个项目是 Docker Compose 一键部署的，接口回归 6 个用例 26 条断言全部通过，数字都能在仓库里复现。
