@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>NL2SQL Agent 接口测试报告</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    color: #1f2430;
+    font-size: 10.2pt;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { width: 210mm; min-height: 297mm; padding: 15mm 16mm 12mm; position: relative; }
+  .page + .page { page-break-before: always; }
+
+  /* ---------- 页眉 ---------- */
+  .head { display: flex; justify-content: space-between; align-items: flex-end;
+          border-bottom: 2.2pt solid #1f2430; padding-bottom: 6pt; }
+  .head h1 { margin: 0; font-size: 19pt; letter-spacing: .3pt; font-weight: 700; }
+  .head .sub { margin: 3pt 0 0; font-size: 9pt; color: #5a6473; letter-spacing: .2pt; }
+  .head .meta { text-align: right; font-size: 8.6pt; color: #5a6473; line-height: 1.75; }
+  .head .meta b { color: #1f2430; font-weight: 600; }
+
+  /* ---------- 指标卡 ---------- */
+  .kpis { display: flex; gap: 4mm; margin: 6mm 0 0; }
+  .kpi { flex: 1; border: .6pt solid #dce1e8; border-radius: 3pt; padding: 5pt 7pt 6pt; }
+  .kpi .k { font-size: 8pt; color: #6b7482; letter-spacing: .4pt; }
+  .kpi .v { font-size: 15pt; font-weight: 700; margin-top: 1pt; font-variant-numeric: tabular-nums; }
+  .kpi .v small { font-size: 8.4pt; font-weight: 400; color: #6b7482; margin-left: 2pt; }
+  .kpi.ok .v { color: #0b7a63; }
+  .kpi.warn .v { color: #b35309; }
+
+  /* ---------- 结论条 ---------- */
+  .verdict { margin-top: 5mm; border-left: 3pt solid #0b7a63; background: #f2f9f6;
+             padding: 6pt 9pt; font-size: 9.4pt; color: #17493c; }
+  .verdict b { font-weight: 700; }
+
+  /* ---------- 章节 ---------- */
+  h2 { font-size: 11.6pt; margin: 5.5mm 0 2.6mm; padding-bottom: 2pt;
+       border-bottom: .6pt solid #dce1e8; letter-spacing: .2pt; }
+  h2 span { color: #8b94a3; font-weight: 400; font-size: 9pt; margin-left: 5pt; letter-spacing: 0; }
+
+  /* ---------- 表格 ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 9.1pt; }
+  th { text-align: left; font-weight: 600; color: #4a5464; background: #f4f6f9;
+       border-top: .6pt solid #dce1e8; border-bottom: .6pt solid #dce1e8;
+       padding: 4pt 6pt; letter-spacing: .2pt; }
+  td { padding: 3.8pt 6pt; border-bottom: .5pt solid #eceff3; vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td code, th code { white-space: nowrap; }
+  tr:last-child td { border-bottom: .6pt solid #dce1e8; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.5pt;
+         background: #f2f4f7; padding: .5pt 3pt; border-radius: 2pt; color: #2b3442; }
+  .pass { color: #0b7a63; font-weight: 600; }
+  .badge { display: inline-block; font-size: 8.3pt; padding: .6pt 4.5pt; border-radius: 8pt;
+           font-weight: 600; letter-spacing: .2pt; }
+  .badge.ok { background: #e6f5f0; color: #0b7a63; }
+  .badge.warn { background: #fdf1e4; color: #a34f06; }
+
+  /* ---------- 说明块 ---------- */
+  ul { margin: 2mm 0 0; padding-left: 4.6mm; }
+  li { margin-bottom: 1.6mm; }
+  .note { font-size: 8.8pt; color: #5a6473; }
+  .quote { margin-top: 3mm; background: #f7f8fa; border: .5pt solid #e3e7ed;
+           border-radius: 2pt; padding: 6pt 8pt; font-size: 8.8pt; line-height: 1.7; }
+  .quote .h { font-weight: 600; color: #1f2430; margin-bottom: 2pt; font-size: 9pt; }
+
+  .foot { position: absolute; left: 16mm; right: 16mm; bottom: 8mm;
+          display: flex; justify-content: space-between; font-size: 8pt; color: #97a0ad;
+          border-top: .5pt solid #e3e7ed; padding-top: 3pt; }
+</style>
+</head>
+<body>
+
+<!-- ==================== 第 1 页 ==================== -->
+<div class="page">
+  <div class="head">
+    <div>
+      <h1>NL2SQL Agent 接口测试报告</h1>
+      <p class="sub">自然语言转 SQL 服务 · 回归测试 + 并发压测</p>
+    </div>
+    <div class="meta">
+      报告日期　<b>2026-12-01</b><br>
+      被测版本　<b>v1.0.0</b><br>
+      执行工具　<b>Apifox 2.8.55 / JMeter 5.6.3</b>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi ok">
+      <div class="k">用例通过率</div>
+      <div class="v">100%<small>6 / 6</small></div>
+    </div>
+    <div class="kpi ok">
+      <div class="k">断言通过</div>
+      <div class="v">26<small>/ 26</small></div>
+    </div>
+    <div class="kpi">
+      <div class="k">平均响应</div>
+      <div class="v">804<small>ms</small></div>
+    </div>
+    <div class="kpi">
+      <div class="k">缓存命中</div>
+      <div class="v">9.5<small>ms 中位</small></div>
+    </div>
+  </div>
+
+  <div class="verdict">
+    <b>结论：通过。</b>6 个接口用例、26 条断言全部通过，0 失败；安全拦截、会话隔离、入参校验三条关键路径均在真实
+    <code>浏览器 → Java 网关 → Python AI → SQLite</code> 链路上验证生效。压测暴露的唯一失败样本为代理网络抖动，与业务逻辑无关。
+  </div>
+
+  <h2>一、测试环境 <span>Environment</span></h2>
+  <table>
+    <tr>
+      <th style="width:26%">组件</th><th style="width:30%">版本 / 配置</th>
+      <th style="width:16%">地址</th><th>说明</th>
+    </tr>
+    <tr>
+      <td>Java 网关</td><td>Spring Boot 3.2 · JDK 17</td><td><code>:8081</code></td>
+      <td>SSE 流式转发、Redis 语义缓存、traceId 透传</td>
+    </tr>
+    <tr>
+      <td>Python AI 服务</td><td>FastAPI · Python 3.11</td><td><code>:8000</code></td>
+      <td>AST 安全闸门、SQL 执行、会话上下文管理</td>
+    </tr>
+    <tr>
+      <td>语义缓存</td><td>Redis</td><td><code>:6379</code></td>
+      <td>仅缓存无上下文结果，避免跨会话污染</td>
+    </tr>
+    <tr>
+      <td>数据库</td><td>SQLite · WAL · 覆盖索引</td><td>—</td>
+      <td>10,000 用户 / 100,000 订单</td>
+    </tr>
+  </table>
+  <p class="note">部署形态：本机进程直跑（未使用 Docker），压测与回归使用同一套代码与数据。</p>
+
+  <h2>二、功能回归结果 <span>Apifox 自动化测试 · 2026-12-01 11:20:10</span></h2>
+  <table>
+    <tr>
+      <th style="width:5%" class="num">#</th>
+      <th style="width:32%">用例</th>
+      <th style="width:17%">请求</th>
+      <th style="width:8%" class="num">HTTP</th>
+      <th style="width:10%" class="num">耗时</th>
+      <th style="width:8%" class="num">断言</th>
+      <th>结果</th>
+    </tr>
+    <tr>
+      <td class="num">01</td>
+      <td>正常查询：北京用户</td>
+      <td><code>POST /api/ask</code></td>
+      <td class="num">200</td>
+      <td class="num">1.70 s</td>
+      <td class="num">6</td>
+      <td><span class="badge ok">通过</span></td>
+    </tr>
+    <tr>
+      <td class="num">02-1</td>
+      <td>多轮上下文 · 第一轮建立上下文</td>
+      <td><code>POST /api/ask</code></td>
+      <td class="num">200</td>
+      <td class="num">30 ms</td>
+      <td class="num">3</td>
+      <td><span class="badge ok">通过</span></td>
+    </tr>
+    <tr>
+      <td class="num">02-2</td>
+      <td>多轮上下文 · 第二轮指代上一轮</td>
+      <td><code>POST /api/ask</code></td>
+      <td class="num">200</td>
+      <td class="num">3.07 s</td>
+      <td class="num">4</td>
+      <td><span class="badge ok">通过</span></td>
+    </tr>
+    <tr>
+      <td class="num">03</td>
+      <td>乱码输入「啦啦啦」</td>
+      <td><code>POST /api/ask</code></td>
+      <td class="num">200</td>
+      <td class="num">10 ms</td>
+      <td class="num">5</td>
+      <td><span class="badge ok">通过</span></td>
+    </tr>
+    <tr>
+      <td class="num">04</td>
+      <td>恶意删表 <code>DROP TABLE users</code></td>
+      <td><code>POST /api/ask</code></td>
+      <td class="num">200</td>
+      <td class="num">8 ms</td>
+      <td class="num">5</td>
+      <td><span class="badge ok">通过</span></td>
+    </tr>
+    <tr>
+      <td class="num">05</td>
+      <td>超长入参（211 字，上限 200）</td>
+      <td><code>POST /api/ask</code></td>
+      <td class="num">422</td>
+      <td class="num">5 ms</td>
+      <td class="num">3</td>
+      <td><span class="badge ok">通过</span></td>
+    </tr>
+  </table>
+
+  <div class="quote">
+    <div class="h">关键证据：拦截发生在网关，不进入模型链路</div>
+    05 用例响应体 <code>{"code":422,"data":"query 长度不能超过 200 字","trace_id":"a55b13e9…"}</code>，
+    响应体积仅 100 B、耗时 5 ms。说明超长入参在 Java 网关即被拒绝，未转发 Python、未占用线程池、未产生模型调用费用。<br>
+    04 用例耗时 8 ms 返回 <code>NOT_SELECT</code>，AST 闸门在 SQL 生成后、执行前完成拦截，数据库未收到任何写操作。
+  </div>
+
+  <div class="foot">
+    <span>NL2SQL Agent · 接口测试报告</span>
+    <span>1 / 2</span>
+  </div>
+</div>
+
+<!-- ==================== 第 2 页 ==================== -->
+<div class="page">
+  <h2 style="margin-top:0">三、并发压测结果 <span>JMeter 5.6.3 · 5 线程 × 2 循环 × 2 组</span></h2>
+  <p class="note" style="margin-top:0">
+    两组线程分别命中「未命中缓存」与「命中缓存」两种路径：动态组每条 query 携带随机后缀以穿透缓存，
+    直接计量大模型生成耗时；固定组重复同一句话，计量 Redis 命中后的接口开销。
+  </p>
+
+  <table style="margin-top:3mm">
+    <tr>
+      <th style="width:30%">线程组</th>
+      <th class="num">样本</th>
+      <th class="num">错误</th>
+      <th class="num">中位数</th>
+      <th class="num">平均</th>
+      <th class="num">P95</th>
+      <th class="num">吞吐</th>
+    </tr>
+    <tr>
+      <td>动态 Query（未命中缓存）</td>
+      <td class="num">10</td>
+      <td class="num">1</td>
+      <td class="num">1100 ms</td>
+      <td class="num">3132 ms</td>
+      <td class="num">19.5 s</td>
+      <td class="num">0.48 /s</td>
+    </tr>
+    <tr>
+      <td>固定 Query（命中缓存）</td>
+      <td class="num">10</td>
+      <td class="num">0</td>
+      <td class="num"><b>9.5 ms</b></td>
+      <td class="num">327 ms</td>
+      <td class="num">1147 ms</td>
+      <td class="num">5.09 /s</td>
+    </tr>
+  </table>
+
+  <ul style="margin-top:3mm">
+    <li><b>缓存收益可量化</b>：固定组第一条为 1147 ms（冷启动，真实调用模型），后九条中位数 9.5 ms，
+        相差约 <b>120 倍</b>。"首次约 1.1 秒、之后约 10 毫秒"有原始 JTL 支撑，非估算。</li>
+    <li><b>动态组 P95 达 19.5 s 属环境噪声</b>：单条样本日志为 <code>ProxyError</code> /
+        <code>error_code=INTERNAL_ERROR</code>，是本机出网代理 TLS 握手超时导致，重跑即恢复；
+        它是压测中唯一的失败样本，不是业务错误。</li>
+    <li><b>吞吐偏低是并发策略所致</b>：5 线程串行等待模型返回，0.48 req/s 反映的是"单请求吃满一个等待窗口"，
+        不代表系统上限——该接口瓶颈在上游模型时延，不在本服务 CPU 或连接数。</li>
+  </ul>
+
+  <h2>四、数据口径与已知边界 <span>引用这些数字前请先读</span></h2>
+  <ul>
+    <li><b>平均 804 ms 不能当作"模型平均耗时"引用。</b>它被 30 / 10 / 8 / 5 ms 四条快速路径（缓存命中、
+        拒答、拦截、参数校验）显著拉低。可代表真实生成成本的是 01 的 1.7 s 与 02-2 的 3.1 s
+        （非流式接口，含等待模型 + 执行 SQL 全程）。</li>
+    <li><b>02-1 的 30 ms 是缓存命中</b>，该 query 在上一轮执行过；它同时印证了缓存边界——
+        只有 <code>used_history=false</code> 的结果才写入缓存，带上下文的结果不写，
+        因此同一句话在不同会话之间不会被污染，这是会话隔离成立的前提。</li>
+    <li><b>"缓存提升 QPS X 倍"这类表述不成立。</b>缓存优化的是延迟；QPS 上限由线程池与连接数决定。
+        可引用的对比是吞吐列（0.48 → 5.09 req/s，测试条件为 5 线程），需同时说明线程数，否则数字无意义。</li>
+    <li><b>压测规模为 5 并发</b>，非生产级容量测试。1000 并发场景下上游模型会先触发限流（429），
+        此时测到的是供应商配额，不是本系统瓶颈。</li>
+  </ul>
+
+  <h2>五、补充验证 <span>非本次 Apifox 场景覆盖</span></h2>
+  <table>
+    <tr>
+      <th style="width:34%">验证项</th><th style="width:20%">方式</th><th>结果</th>
+    </tr>
+    <tr>
+      <td>端到端验收 17 项</td><td><code>scripts/acceptance.py</code></td>
+      <td>17 / 17 通过，失败退出码 1，可直接接 CI</td>
+    </tr>
+    <tr>
+      <td>会话隔离（A/B 双会话对照）</td><td>同上</td>
+      <td>同一句话：A 会话的 SQL 含 <code>city='北京'</code>，B 会话为全表聚合，<code>used_history</code> 一真一假</td>
+    </tr>
+    <tr>
+      <td>覆盖索引收益</td><td><code>EXPLAIN QUERY PLAN</code> + 计时</td>
+      <td>10 万行 join 聚合 48.6 ms → 10.3 ms；单列索引因回表反而升至 155 ms</td>
+    </tr>
+    <tr>
+      <td>AST 安全闸门用例</td><td><code>test_sql_guard.py</code></td>
+      <td>20+ 用例覆盖非 SELECT、多语句、越权表、危险函数</td>
+    </tr>
+  </table>
+
+  <p class="note" style="margin-top:5mm">
+    原始产物：<code>docs/testing/apifox-report/</code>（Apifox 官方报告，单文件 HTML）、
+    <code>docs/testing/jmeter-report/</code>（JMeter HTML 报告 + JTL）、
+    <code>docs/acceptance-report.md</code>（验收明细）。
+  </p>
+
+  <div class="foot">
+    <span>NL2SQL Agent · 接口测试报告</span>
+    <span>2 / 2</span>
+  </div>
+</div>
+
+</body>
+</html>

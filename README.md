@@ -437,6 +437,8 @@ python scripts/bench.py --mode java --base http://localhost:8080 --n 50 --hot
 docs/testing/nl2sql.postman_collection.json   # 完整回归：14 个用例带断言
 docs/testing/apifox-5cases.json               # 5 个演示用例（正常/多轮/乱码/删表/超长）
 docs/testing/nl2sql-load.jmx                  # JMeter 压测：动态 Query + 固定 Query 两组
+docs/testing/test-report-2026-12-01.pdf       # 两页测试报告（回归 + 压测 + 数据口径）
+docs/testing/apifox-report/                   # Apifox 官方报告原始 HTML
 docs/testing/jmeter-report/index.html         # 用上面计划实跑生成的 HTML 报告
 ```
 

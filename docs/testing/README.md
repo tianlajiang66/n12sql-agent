@@ -87,7 +87,13 @@ jmeter -n -t ... -Jthreads=1000 -Jloops=10 -Jrampup=180
 
 1. 左侧切到「自动化测试」→ 新建测试场景 → **添加已有接口/用例** → 全选这 6 个请求；
 2. 点「运行」，选择环境；
-3. 跑完点「生成报告」→ 导出 PDF 或 HTML，里面是通过率、每个断言的结果、耗时。
+3. 跑完点「导出报告」→ 选 HTML，存到 `docs/testing/apifox-report/`。
+
+> **别用浏览器「打印成 PDF」**。Apifox 的报告页是 SPA，内部滚动容器在打印时只输出一屏，饼图和用例表会整块丢失，只剩一列数字（我踩过）。需要 PDF 就用仓库里的 `test-report-2026-12-01.pdf`——按同一批真实数据重排的两页版，源文件是 `test-report.html`，改数字后重新打印即可：
+
+```bash
+msedge --headless=new --print-to-pdf=test-report.pdf --print-to-pdf-no-header test-report.html
+```
 
 ### 五个用例的判定口径（按真实行为写的，不是按想象）
 
