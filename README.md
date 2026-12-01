@@ -442,6 +442,8 @@ docs/testing/jmeter-report/index.html         # 用上面计划实跑生成的 H
 
 导入方式、参数含义、报告怎么读，都在 [`docs/testing/README.md`](docs/testing/README.md)。
 
+**已实跑的回归结果**：Apifox 自动化测试 6 用例 / 26 条断言，**100% 通过**（总耗时 5.10s），其中 422 入参拦截 5ms、AST 拦删表 8ms；JMeter 5 并发下固定 Query 组缓存命中中位数 **9.5ms**，冷请求 1147ms。
+
 ---
 
 ## 已知边界 & Roadmap
